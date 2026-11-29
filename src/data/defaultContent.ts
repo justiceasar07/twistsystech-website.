@@ -8,7 +8,8 @@ export const DEFAULT_SITE_CONTENT: SiteContentBundle = {
     phoneNumber: '233 (0) 200 554 755',
     whatsappNumber: '+233241276881',
     businessEmail: 'info@twistsystech.com',
-    supportHours: 'Monday – Saturday · Remote & On-Site Support Across Ghana',
+    supportHours:
+      'Sunday – Friday · Remote & On-Site Support Across Ghana · Saturday Emergency Work: 6:00 PM – 9:00 PM',
     enableCctvService: true,
     showTestimonials: false,
     socials: {

@@ -155,6 +155,10 @@ export const Footer: React.FC<FooterProps> = ({
                 <dt className="inline font-medium text-slate-200">Location: </dt>
                 <dd className="inline">{config.location}</dd>
               </div>
+              <div>
+                <dt className="inline font-medium text-slate-200">Hours: </dt>
+                <dd className="inline">{config.supportHours}</dd>
+              </div>
             </dl>
 
             <div className="mt-5">
