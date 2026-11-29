@@ -1,0 +1,6 @@
+{
+  "name": "Twistsystech",
+  "description": "Your Trusted Technology Partner in Ghana. Reliable IT support, computer and laptop repair, networking solutions, software installation, hardware upgrades, and business IT services.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
