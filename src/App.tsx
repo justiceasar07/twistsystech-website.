@@ -17,6 +17,7 @@ import { PrivacyPolicyPage, TermsOfServicePage } from './components/LegalPages';
 import { OwnerStudioPage } from './components/OwnerStudioPage';
 import { WhatsAppWidget } from './components/WhatsAppWidget';
 import { Footer } from './components/Footer';
+import { SupportChatbot } from './components/SupportChatbot';
 
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(() =>
@@ -233,6 +234,8 @@ export default function App() {
         onCloseModal={() => setWhatsAppModalOpen(false)}
         onNavigateContact={() => navigate('/contact')}
       />
+
+      <SupportChatbot onNavigateContact={() => navigate('/contact')} />
     </div>
   );
 }

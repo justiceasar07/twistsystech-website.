@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Compass, Target } from 'lucide-react';
+import { ArrowRight, CalendarClock, ClockAlert, Compass, Target } from 'lucide-react';
 import type { ProcessStep } from '../types/content';
 import { ProcessSection } from './ProcessSection';
 
@@ -133,6 +133,56 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               <p className="mt-3 text-base leading-relaxed text-slate-300">
                 To become a trusted technology solutions provider recognized for delivering
                 dependable IT services, innovation, and exceptional customer experience.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Operating Hours & Support Availability */}
+      <section className="border-t border-slate-200/80 bg-white py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <p className="text-sm font-semibold text-blue-600">Support Availability</p>
+            <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-slate-900">
+              Operating Hours &amp; Emergency Coverage
+            </h2>
+            <p className="mt-3 text-base text-slate-600">
+              Scheduled support runs six days a week across remote and on-site engagements,
+              with dedicated Saturday evening emergency availability.
+            </p>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-[#F3F6FA] p-8">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white">
+                <CalendarClock className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h3 className="mt-5 font-display text-xl font-bold text-slate-900">
+                Regular Business Hours
+              </h3>
+              <p className="mt-2 font-display text-lg font-semibold text-blue-700">
+                Sunday – Friday
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                Standard diagnostics, computer &amp; laptop repairs, office networking setups,
+                software installations, and business IT consultations across Ghana.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-[#0B1120] p-8 text-white">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-400">
+                <ClockAlert className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h3 className="mt-5 font-display text-xl font-bold text-white">
+                Emergency Saturday Support
+              </h3>
+              <p className="mt-2 font-mono text-lg font-semibold text-cyan-400 tabular-nums">
+                6:00 PM – 9:00 PM
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                Special weekend assistance reserved for urgent system outages, critical
+                network faults, and time-sensitive technical issues.
               </p>
             </div>
           </div>

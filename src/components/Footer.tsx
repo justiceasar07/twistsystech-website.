@@ -47,7 +47,7 @@ export const Footer: React.FC<FooterProps> = ({
               aria-label="Twistsystech Home"
               className="inline-block"
             >
-              <BrandLogo variant="light" size="full" />
+              <BrandLogo variant="light" size="md" />
             </a>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">
               Twistsystech provides reliable IT support, computer services, networking,
@@ -100,9 +100,9 @@ export const Footer: React.FC<FooterProps> = ({
             </ul>
           </div>
 
-          {/* Contact & Socials */}
+          {/* Contact, Operating Hours & Socials */}
           <div className="lg:col-span-3">
-            <h2 className="font-display text-sm font-semibold text-white">Contact</h2>
+            <h2 className="font-display text-sm font-semibold text-white">Contact &amp; Hours</h2>
             <dl className="mt-4 space-y-2.5 text-sm text-slate-400">
               <div>
                 <dt className="inline font-medium text-slate-200">Phone: </dt>
@@ -112,7 +112,7 @@ export const Footer: React.FC<FooterProps> = ({
                   ) : (
                     <a
                       href={`tel:+${config.phoneNumber.replace(/\(0\)/g, '').replace(/\D/g, '')}`}
-                      className="hover:text-white transition-colors"
+                      className="transition-colors hover:text-white"
                     >
                       {config.phoneNumber}
                     </a>
@@ -129,7 +129,7 @@ export const Footer: React.FC<FooterProps> = ({
                       href={`https://wa.me/${config.whatsappNumber.replace(/\D/g, '')}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="hover:text-white transition-colors"
+                      className="transition-colors hover:text-white"
                     >
                       {config.whatsappNumber}
                     </a>
@@ -144,7 +144,7 @@ export const Footer: React.FC<FooterProps> = ({
                   ) : (
                     <a
                       href={`mailto:${config.businessEmail.trim()}`}
-                      className="hover:text-white transition-colors"
+                      className="transition-colors hover:text-white"
                     >
                       {config.businessEmail}
                     </a>
@@ -155,9 +155,14 @@ export const Footer: React.FC<FooterProps> = ({
                 <dt className="inline font-medium text-slate-200">Location: </dt>
                 <dd className="inline">{config.location}</dd>
               </div>
-              <div>
-                <dt className="inline font-medium text-slate-200">Hours: </dt>
-                <dd className="inline">{config.supportHours}</dd>
+              <div className="pt-1">
+                <dt className="font-medium text-slate-200">Operating Hours</dt>
+                <dd className="mt-0.5 text-xs leading-relaxed text-slate-400">
+                  Sunday – Friday (Regular Support)
+                </dd>
+                <dd className="mt-0.5 text-xs leading-relaxed text-cyan-400">
+                  Emergency Saturday Support: 6:00 PM – 9:00 PM
+                </dd>
               </div>
             </dl>
 
@@ -191,7 +196,7 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         {/* Bottom Legal & Owner Studio Row */}
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-800/90 pt-8 text-xs text-slate-400 sm:flex-row sm:items-center sm:pr-32">
+        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-800/90 pt-8 text-xs text-slate-400 sm:flex-row sm:items-center sm:pr-44">
           <p>
             &copy; {new Date().getFullYear()} {config.businessName}. All rights reserved.
           </p>

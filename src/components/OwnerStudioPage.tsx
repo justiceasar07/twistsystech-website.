@@ -4,6 +4,7 @@ import {
   Inbox,
   Lock,
   Plus,
+  RefreshCw,
   Save,
   Settings,
   Trash2,
@@ -14,6 +15,7 @@ import type {
   ProjectCategory,
   SiteContentBundle,
 } from '../types/content';
+import { fetchAdminStatusWithRetry } from '../utils/adminAuth';
 
 interface OwnerStudioPageProps {
   onContentUpdated: (publicBundle: SiteContentBundle) => void;
@@ -42,6 +44,7 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
 }) => {
   const [authToken, setAuthToken] = useState<string>('');
   const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
+  const [checkingStatus, setCheckingStatus] = useState<boolean>(true);
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -54,25 +57,37 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
   const [saving, setSaving] = useState(false);
 
   const checkAuthStatus = useCallback(async () => {
+    setCheckingStatus(true);
+    setAuthError('');
     try {
-      const res = await fetch('/api/admin/status');
-      const data = await res.json();
-      setSetupRequired(Boolean(data.setupRequired));
-    } catch {
-      setAuthError('Could not reach server authentication status.');
+      const data = await fetchAdminStatusWithRetry();
+      setSetupRequired(data.setupRequired);
+    } catch (err) {
+      setSetupRequired(null);
+      setAuthError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not reach server authentication status.',
+      );
+    } finally {
+      setCheckingStatus(false);
     }
   }, []);
 
   useEffect(() => {
-    checkAuthStatus();
+    void checkAuthStatus();
   }, [checkAuthStatus]);
 
   const loadAdminData = useCallback(async (token: string) => {
     const [contentRes, enquiriesRes] = await Promise.all([
       fetch('/api/admin/content', {
+        cache: 'no-store',
+        credentials: 'same-origin',
         headers: { Authorization: `Bearer ${token}` },
       }),
       fetch('/api/admin/enquiries', {
+        cache: 'no-store',
+        credentials: 'same-origin',
         headers: { Authorization: `Bearer ${token}` },
       }),
     ]);
@@ -90,6 +105,10 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (setupRequired === null) {
+      await checkAuthStatus();
+      return;
+    }
     setAuthError('');
     setAuthLoading(true);
 
@@ -97,6 +116,8 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
       const endpoint = setupRequired ? '/api/admin/setup' : '/api/admin/login';
       const res = await fetch(endpoint, {
         method: 'POST',
+        cache: 'no-store',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: passwordInput }),
       });
@@ -191,9 +212,26 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
             </p>
 
             {authError && (
-              <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {authError}
-              </p>
+              <div
+                role="alert"
+                className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700"
+              >
+                <p>{authError}</p>
+                {setupRequired === null && (
+                  <button
+                    type="button"
+                    onClick={() => void checkAuthStatus()}
+                    disabled={checkingStatus}
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-800 hover:bg-red-100/60 disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${checkingStatus ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>{checkingStatus ? 'Retrying...' : 'Retry Connection'}</span>
+                  </button>
+                )}
+              </div>
             )}
 
             <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
@@ -216,10 +254,12 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
               </div>
               <button
                 type="submit"
-                disabled={authLoading || setupRequired === null}
+                disabled={authLoading || checkingStatus || setupRequired === null}
                 className="min-h-[44px] w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
               >
-                {authLoading
+                {checkingStatus
+                  ? 'Connecting to Server...'
+                  : authLoading
                   ? 'Authenticating...'
                   : setupRequired
                   ? 'Set Password & Enter Studio'

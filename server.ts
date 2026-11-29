@@ -4,7 +4,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GoogleGenAI } from '@google/genai';
 import { DEFAULT_SITE_CONTENT } from './src/data/defaultContent.ts';
+import { validateChatRequest } from './src/utils/chat.ts';
 import { validateEnquiryPayload } from './src/utils/validation.ts';
 import type {
   ContactFormPayload,
@@ -243,6 +245,116 @@ async function startServer(): Promise<void> {
     res.json(getPublicContentBundle(bundle));
   });
 
+  app.post('/api/chat', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isRateLimited(`chat:${clientIp}`, 30, 10 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Too many chat messages in a short time. Please wait a moment or contact us via WhatsApp.',
+      });
+      return;
+    }
+
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: 'Gemini chat is not configured yet. Please add GEMINI_API_KEY in Settings > Secrets, or reach us on WhatsApp or the Contact form.',
+      });
+      return;
+    }
+
+    const parsed = validateChatRequest(req.body);
+    if (!parsed.valid) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+
+    const bundle = getPublicContentBundle(loadContentBundle());
+    const serviceList = bundle.services
+      .map((s) => `- ${s.title}: ${s.shortSummary}`)
+      .join('\n');
+
+    const systemInstruction = `You are the official Twistsystech Virtual IT Support & Service Advisor for Twistsystech, a professional IT services company based in ${bundle.config.location}.
+Brand tagline: "${bundle.config.tagline}"
+
+Your role:
+1. Help individuals, students, startups, SMEs, offices, schools, churches, and NGOs understand Twistsystech's services and troubleshoot common computer, laptop, software, cybersecurity, and networking questions clearly and practically.
+2. Guide visitors toward submitting a formal service request on the Contact page or chatting on WhatsApp (${bundle.config.whatsappNumber}) when hands-on diagnostics, repairs, or installations are needed.
+
+Twistsystech Services Currently Offered:
+${serviceList}
+
+Official Contact & Operating Hours:
+- Phone: ${bundle.config.phoneNumber}
+- WhatsApp: ${bundle.config.whatsappNumber}
+- Email: ${bundle.config.businessEmail}
+- Location: ${bundle.config.location}
+- Regular Operating Hours: Sunday – Friday (Remote & On-Site Support)
+- Emergency Saturday Support: 6:00 PM – 9:00 PM
+
+Strict Rules:
+- Keep responses concise, structured, practical, and easy to read (2–4 short paragraphs or simple "-" bullets).
+- Write in clean plain text without Markdown syntax such as **bold**, *italics*, # headings, or backticks.
+- Never invent fixed prices or promise specific turnaround guarantees; explain that quotes depend on diagnostics, hardware parts, and project scope, and invite the user to request a quote.
+- Never invent client testimonials, years of experience, or unverified certifications.
+- Never claim capabilities outside Twistsystech's listed services.`;
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const chat = ai.chats.create({
+        model: parsed.model,
+        history: parsed.history.map((turn) => ({
+          role: turn.role,
+          parts: [{ text: turn.text }],
+        })),
+        config: {
+          systemInstruction,
+        },
+      });
+
+      const response = await chat.sendMessage({ message: parsed.message });
+      const replyText = (response.text || '').trim();
+
+      if (!replyText) {
+        res.status(502).json({
+          error: 'The assistant returned an empty response. Please try rephrasing your question.',
+        });
+        return;
+      }
+
+      res.json({
+        reply: replyText,
+        model: parsed.model,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to reach the AI assistant right now.';
+      console.error('Gemini chat error:', message);
+      if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
+        res.status(502).json({
+          error: 'Gemini API key error. Please verify GEMINI_API_KEY in Settings > Secrets.',
+        });
+        return;
+      }
+      if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
+        res.status(429).json({
+          error: 'Chat service quota reached temporarily. Please try again shortly or message us on WhatsApp.',
+        });
+        return;
+      }
+      res.status(502).json({
+        error: 'Unable to get a response from the IT assistant right now. Please try again or use our Contact form.',
+      });
+    }
+  });
+
   app.post('/api/enquiries', async (req, res) => {
     const clientIp = req.ip || 'unknown';
     if (isRateLimited(`enquiry:${clientIp}`, 10, 15 * 60 * 1000)) {
@@ -337,6 +449,12 @@ async function startServer(): Promise<void> {
       enquiry: record,
       emailForwardingConfigured: Boolean(webhookUrl && isSafeExternalWebhookUrl(webhookUrl)),
     });
+  });
+
+  app.use('/api/admin', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    next();
   });
 
   app.get('/api/admin/status', (_req, res) => {
@@ -473,6 +591,10 @@ async function startServer(): Promise<void> {
     }
     writeJsonFile(ENQUIRIES_FILE, filtered);
     res.json({ deleted: true });
+  });
+
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   const isProd = process.env.NODE_ENV === 'production';
