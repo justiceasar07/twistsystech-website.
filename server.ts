@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 import { DEFAULT_SITE_CONTENT } from './src/data/defaultContent.ts';
 import { validateChatRequest } from './src/utils/chat.ts';
+import {
+  resolveSafeAttachmentMimeType,
+  sanitizeAttachmentFilename,
+} from './src/utils/attachments.ts';
 import { validateEnquiryPayload } from './src/utils/validation.ts';
 import type {
   ContactFormPayload,
@@ -211,11 +215,8 @@ function saveSanitizedAttachment(
   dataBase64: string,
 ): string | undefined {
   ensureStorageDirs();
-  const cleanName = path
-    .basename(fileName)
-    .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .slice(0, 80);
-  const targetName = `${enquiryId}-${cleanName || 'attachment'}`;
+  const cleanName = sanitizeAttachmentFilename(fileName);
+  const targetName = `${enquiryId}-${cleanName}`;
   const resolved = path.resolve(UPLOADS_DIR, targetName);
   if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
     throw new Error('Invalid attachment destination.');
@@ -227,6 +228,20 @@ function saveSanitizedAttachment(
   }
   fs.writeFileSync(resolved, buffer);
   return cleanName;
+}
+
+function resolveEnquiryAttachmentPath(enquiry: EnquiryRecord): string | null {
+  if (!enquiry.attachmentName) return null;
+  const cleanName = sanitizeAttachmentFilename(enquiry.attachmentName);
+  const targetName = `${enquiry.id}-${cleanName}`;
+  const resolved = path.resolve(UPLOADS_DIR, targetName);
+  if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
+    return null;
+  }
+  if (!fs.existsSync(resolved)) {
+    return null;
+  }
+  return resolved;
 }
 
 async function startServer(): Promise<void> {
@@ -440,6 +455,11 @@ Strict Rules:
       }
     }
 
+    const savedAttachmentMime =
+      savedAttachmentName && payload.attachment
+        ? resolveSafeAttachmentMimeType(payload.attachment.mimeType, savedAttachmentName)
+        : undefined;
+
     const record: EnquiryRecord = {
       id,
       referenceCode,
@@ -454,6 +474,7 @@ Strict Rules:
       preferredContactMethod: payload.preferredContactMethod,
       description: payload.description.trim(),
       attachmentName: savedAttachmentName,
+      attachmentMimeType: savedAttachmentMime,
       emailForwarded,
     };
 
@@ -598,13 +619,46 @@ Strict Rules:
     res.json({ enquiry: enquiries[index] });
   });
 
+  app.get('/api/admin/enquiries/:id/attachment', requireAdminAuth, (req, res) => {
+    const enquiries = readJsonFile<EnquiryRecord[]>(ENQUIRIES_FILE, []);
+    const enquiry = enquiries.find((item) => item.id === req.params.id);
+    if (!enquiry || !enquiry.attachmentName) {
+      res.status(404).json({ error: 'Attachment not found for this enquiry.' });
+      return;
+    }
+
+    const filePath = resolveEnquiryAttachmentPath(enquiry);
+    if (!filePath) {
+      res.status(404).json({ error: 'Attachment file is missing on the server.' });
+      return;
+    }
+
+    const safeName = sanitizeAttachmentFilename(enquiry.attachmentName);
+    const mimeType = resolveSafeAttachmentMimeType(enquiry.attachmentMimeType, safeName);
+    const disposition = req.query.disposition === 'inline' ? 'inline' : 'attachment';
+
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
+    res.sendFile(filePath);
+  });
+
   app.delete('/api/admin/enquiries/:id', requireAdminAuth, (req, res) => {
     const enquiries = readJsonFile<EnquiryRecord[]>(ENQUIRIES_FILE, []);
-    const filtered = enquiries.filter((item) => item.id !== req.params.id);
-    if (filtered.length === enquiries.length) {
+    const target = enquiries.find((item) => item.id === req.params.id);
+    if (!target) {
       res.status(404).json({ error: 'Enquiry not found.' });
       return;
     }
+    const attachmentPath = resolveEnquiryAttachmentPath(target);
+    if (attachmentPath) {
+      try {
+        fs.unlinkSync(attachmentPath);
+      } catch {
+        // Ignore cleanup failure if file was already removed
+      }
+    }
+    const filtered = enquiries.filter((item) => item.id !== req.params.id);
     writeJsonFile(ENQUIRIES_FILE, filtered);
     res.json({ deleted: true });
   });

@@ -142,5 +142,6 @@ export interface EnquiryRecord {
   preferredContactMethod: PreferredContactMethod;
   description: string;
   attachmentName?: string;
+  attachmentMimeType?: string;
   emailForwarded: boolean;
 }

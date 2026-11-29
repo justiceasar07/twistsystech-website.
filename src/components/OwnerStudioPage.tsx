@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Download,
+  Eye,
+  FileText,
   Inbox,
   Lock,
+  Paperclip,
   Plus,
   RefreshCw,
   Save,
   Settings,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   EnquiryRecord,
@@ -16,6 +21,10 @@ import type {
   SiteContentBundle,
 } from '../types/content';
 import { fetchAdminStatusWithRetry } from '../utils/adminAuth';
+import {
+  getAttachmentPreviewKind,
+  resolveSafeAttachmentMimeType,
+} from '../utils/attachments';
 
 interface OwnerStudioPageProps {
   onContentUpdated: (publicBundle: SiteContentBundle) => void;
@@ -55,6 +64,31 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [attachmentLoadingId, setAttachmentLoadingId] = useState<string | null>(null);
+  const [attachmentError, setAttachmentError] = useState<string>('');
+  const [previewAttachment, setPreviewAttachment] = useState<{
+    fileName: string;
+    mimeType: string;
+    blobUrl: string;
+    textContent?: string;
+  } | null>(null);
+
+  const closePreviewAttachment = useCallback(() => {
+    setPreviewAttachment((current) => {
+      if (current?.blobUrl) {
+        URL.revokeObjectURL(current.blobUrl);
+      }
+      return null;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewAttachment?.blobUrl) {
+        URL.revokeObjectURL(previewAttachment.blobUrl);
+      }
+    };
+  }, [previewAttachment]);
 
   const checkAuthStatus = useCallback(async () => {
     setCheckingStatus(true);
@@ -191,6 +225,71 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
     });
     if (res.ok) {
       setEnquiries((prev) => prev.filter((e) => e.id !== id));
+    }
+  };
+
+  const handleOpenAttachment = async (
+    item: EnquiryRecord,
+    mode: 'view' | 'download',
+  ) => {
+    if (!authToken || !item.attachmentName) return;
+    setAttachmentError('');
+    setAttachmentLoadingId(item.id);
+    try {
+      const res = await fetch(
+        `/api/admin/enquiries/${encodeURIComponent(item.id)}/attachment?disposition=${
+          mode === 'view' ? 'inline' : 'attachment'
+        }`,
+        {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          headers: { Authorization: `Bearer ${authToken}` },
+        },
+      );
+      if (res.status === 401) {
+        setAuthToken('');
+        return;
+      }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setAttachmentError(
+          (errData as { error?: string }).error || 'Could not load attachment.',
+        );
+        return;
+      }
+
+      const blob = await res.blob();
+      const resolvedMime = resolveSafeAttachmentMimeType(
+        blob.type || item.attachmentMimeType,
+        item.attachmentName,
+      );
+      const blobUrl = URL.createObjectURL(blob);
+
+      if (mode === 'download') {
+        const anchor = document.createElement('a');
+        anchor.href = blobUrl;
+        anchor.download = item.attachmentName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+        return;
+      }
+
+      const kind = getAttachmentPreviewKind(resolvedMime, item.attachmentName);
+      const textContent = kind === 'text' ? await blob.text() : undefined;
+
+      closePreviewAttachment();
+      setPreviewAttachment({
+        fileName: item.attachmentName,
+        mimeType: resolvedMime,
+        blobUrl,
+        textContent,
+      });
+    } catch {
+      setAttachmentError('Network error while opening attachment.');
+    } finally {
+      setAttachmentLoadingId(null);
     }
   };
 
@@ -349,6 +448,21 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
         <div className="mt-6">
           {activeTab === 'enquiries' && (
             <div className="space-y-4">
+              {attachmentError && (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
+                >
+                  <span>{attachmentError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAttachmentError('')}
+                    className="font-semibold hover:underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
               {enquiries.length === 0 ? (
                 <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
                   <Inbox className="mx-auto h-8 w-8 text-slate-400" aria-hidden="true" />
@@ -408,10 +522,40 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
                       {item.description}
                     </p>
 
-                    <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-600">
-                      <span>Phone: {item.phoneNumber}</span>
-                      <span>Email: {item.emailAddress}</span>
-                      {item.attachmentName && <span>Attachment: {item.attachmentName}</span>}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+                      <div className="flex flex-wrap gap-x-6 gap-y-1">
+                        <span>Phone: {item.phoneNumber}</span>
+                        <span>Email: {item.emailAddress}</span>
+                      </div>
+
+                      {item.attachmentName && (
+                        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-[#F3F6FA] px-3 py-1.5">
+                          <Paperclip className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                          <span className="font-medium text-slate-800">
+                            {item.attachmentName}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={attachmentLoadingId === item.id}
+                            onClick={() => void handleOpenAttachment(item, 'view')}
+                            className="inline-flex items-center gap-1 rounded-md bg-white px-2.5 py-1 font-semibold text-blue-700 ring-1 ring-slate-200 hover:bg-blue-50 disabled:opacity-50"
+                          >
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {attachmentLoadingId === item.id ? 'Loading...' : 'View'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={attachmentLoadingId === item.id}
+                            onClick={() => void handleOpenAttachment(item, 'download')}
+                            className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                          >
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Download</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))
@@ -1010,6 +1154,96 @@ export const OwnerStudioPage: React.FC<OwnerStudioPageProps> = ({
           )}
         </div>
       </div>
+
+      {/* Attachment Preview Modal */}
+      {previewAttachment && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Attachment preview: ${previewAttachment.fileName}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+          onClick={closePreviewAttachment}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-[#0B1120] px-5 py-3.5 text-white">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FileText className="h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" />
+                <span className="truncate text-sm font-semibold">
+                  {previewAttachment.fileName}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={previewAttachment.blobUrl}
+                  download={previewAttachment.fileName}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Download</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={closePreviewAttachment}
+                  aria-label="Close attachment preview"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-auto bg-[#F3F6FA] p-4">
+              {(() => {
+                const kind = getAttachmentPreviewKind(
+                  previewAttachment.mimeType,
+                  previewAttachment.fileName,
+                );
+                if (kind === 'image') {
+                  return (
+                    <div className="flex items-center justify-center">
+                      <img
+                        src={previewAttachment.blobUrl}
+                        alt={previewAttachment.fileName}
+                        className="max-h-[72vh] w-auto rounded-lg border border-slate-200 bg-white object-contain"
+                      />
+                    </div>
+                  );
+                }
+                if (kind === 'pdf') {
+                  return (
+                    <iframe
+                      src={previewAttachment.blobUrl}
+                      title={previewAttachment.fileName}
+                      className="h-[72vh] w-full rounded-lg border border-slate-200 bg-white"
+                    />
+                  );
+                }
+                if (kind === 'text') {
+                  return (
+                    <pre className="max-h-[72vh] overflow-auto rounded-lg border border-slate-200 bg-white p-4 font-mono text-xs leading-relaxed text-slate-800 whitespace-pre-wrap">
+                      {previewAttachment.textContent ?? ''}
+                    </pre>
+                  );
+                }
+                return (
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-10 text-center">
+                    <FileText className="h-10 w-10 text-slate-400" aria-hidden="true" />
+                    <p className="mt-3 text-sm font-semibold text-slate-900">
+                      Preview is not available in-browser for this document format.
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Use the Download button above to open {previewAttachment.fileName} on your device.
+                    </p>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };
