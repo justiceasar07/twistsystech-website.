@@ -308,18 +308,34 @@ Strict Rules:
         },
       });
 
-      const chat = ai.chats.create({
-        model: parsed.model,
-        history: parsed.history.map((turn) => ({
-          role: turn.role,
-          parts: [{ text: turn.text }],
-        })),
-        config: {
-          systemInstruction,
-        },
-      });
+      const fallbackModel =
+        parsed.model === 'gemini-4-hydrogen' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+      const modelsToTry = [parsed.model, parsed.model, fallbackModel];
 
-      const response = await chat.sendMessage({ message: parsed.message });
+      let response: Awaited<ReturnType<ReturnType<typeof ai.chats.create>['sendMessage']>> | undefined;
+      let lastError: unknown;
+
+      for (let i = 0; i < modelsToTry.length; i++) {
+        try {
+          const chat = ai.chats.create({
+            model: modelsToTry[i],
+            history: parsed.history.map((turn) => ({
+              role: turn.role,
+              parts: [{ text: turn.text }],
+            })),
+            config: { systemInstruction },
+          });
+          response = await chat.sendMessage({ message: parsed.message });
+          break;
+        } catch (e) {
+          lastError = e;
+          const msg = e instanceof Error ? e.message : '';
+          if (!msg.includes('UNAVAILABLE') && !msg.includes('503')) throw e;
+          await new Promise((r) => setTimeout(r, 800));
+        }
+      }
+
+      if (!response) throw lastError;
       const replyText = (response.text || '').trim();
 
       if (!replyText) {
